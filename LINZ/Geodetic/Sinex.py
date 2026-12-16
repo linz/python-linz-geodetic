@@ -812,7 +812,7 @@ class Writer(object):
            number of observations
            number of unknowns
         """
-        self.stats = [varianceFactor, sumSquaredResiduals, nObs, nUnknowns]
+        self._stats = [varianceFactor, sumSquaredResiduals, nObs, nUnknowns]
 
     def setObsDateRange(self, startdate, enddate):
         """
@@ -910,7 +910,7 @@ class Writer(object):
         """
         if self._written:
             raise SinexFileError("Cannot write already written SINEX file")
-        if len(self._covariance) is None:
+        if self._covariance is None:
             raise SinexFileError("Cannot write SINEX file: no covariance matrix defined")
         # After this point supplied data may be modified!
         self._written = True
@@ -972,7 +972,7 @@ class Writer(object):
 
             if len(self._comments) > 0:
                 sf.write("+FILE/COMMENT\n")
-                for c in self.comments:
+                for c in self._comments:
                     sf.write(" {0:.79s}\n".format(c))
                 sf.write("-FILE/COMMENT\n")
 
@@ -1018,12 +1018,12 @@ class Writer(object):
                     )
             sf.write("-SOLUTION/EPOCHS\n")
 
-            if self.stats is not None:
+            if self._stats is not None:
                 sf.write("+SOLUTION/STATISTICS\n")
-                sf.write(" {0:30.30s} {1:22.15e}\n".format("VARIANCE FACTOR", self.stats[0]))
-                sf.write(" {0:30.30s} {1:22.15e}\n".format("SUM OR SQUARED RESIDUALS", self.stats[1]))
-                sf.write(" {0:30.30s} {1:22d}\n".format("NUMBER OF OBSERVATIONS", self.stats[2]))
-                sf.write(" {0:30.30s} {1:22d}\n".format("NUMBER OF UNKNOWNS", self.stats[3]))
+                sf.write(" {0:30.30s} {1:22.15e}\n".format("VARIANCE FACTOR", self._stats[0]))
+                sf.write(" {0:30.30s} {1:22.15e}\n".format("SUM OR SQUARED RESIDUALS", self._stats[1]))
+                sf.write(" {0:30.30s} {1:22d}\n".format("NUMBER OF OBSERVATIONS", self._stats[2]))
+                sf.write(" {0:30.30s} {1:22d}\n".format("NUMBER OF UNKNOWNS", self._stats[3]))
                 sf.write("-SOLUTION/STATISTICS\n")
 
             sf.write("+SOLUTION/ESTIMATE\n")
