@@ -220,6 +220,82 @@ class SinexTestCase(fileunittest.TestCase):
         self.check("test006: write sinex", sinexdata)
         os.remove(filename)
 
+    def test007_WriteVelocities(self):
+        """
+        Coordinates, velocities, and their covariance read back from a
+        written file
+        """
+        import numpy as np
+
+        filename = os.path.join(testdir, "test007_output.snx")
+        rng = np.random.default_rng(7)
+        a = rng.normal(size=(12, 12)) * 0.001
+        covar = a.dot(a.T) + np.identity(12) * 1.0e-6
+        marks = {
+            "12CD": (
+                [-4685480.3689, 531054.5766, -4280819.1695],
+                [0, 1, 2],
+                [-0.0123, 0.0345, 0.0211],
+                [6, 7, 8],
+            ),
+            "AX1D": (
+                [-4685280.3690, 531354.5766, -4280849.1695],
+                [3, 4, 5],
+                [-0.0101, 0.0367, 0.0199],
+                [9, 10, 11],
+            ),
+        }
+        with Sinex.Writer(filename) as snxf:
+            snxf.setSolutionStatistics(1.0, 10.0, 20, 12)
+            snxf.setObsDateRange(datetime(2010, 2, 5), datetime(2010, 2, 8))
+            for code, (xyz, params, vxyz, vparams) in marks.items():
+                snxf.addMark(code)
+                snxf.addSolution(code, xyz, params, vxyz=vxyz, vparams=vparams)
+            snxf.setCovariance(covar)
+
+        snx = Sinex.Reader(filename, velocities=True, covariance=Sinex.COVAR_FULL)
+        os.remove(filename)
+        solutions = {s.id: s for s in snx.getSolutions(snx.solutions())}
+        self.assertEqual(sorted(solutions), sorted(marks))
+        written = []
+        read = []
+        for code, (xyz, params, vxyz, vparams) in marks.items():
+            soln = solutions[code]
+            np.testing.assert_allclose(soln.xyz, xyz, atol=1.0e-6)
+            np.testing.assert_allclose(soln.vxyz, vxyz, atol=1.0e-8)
+            written.extend(params + vparams)
+            read.extend(soln.prmids)
+        np.testing.assert_allclose(
+            soln.covariance[np.ix_(read, read)],
+            covar[np.ix_(written, written)],
+            rtol=1.0e-10,
+        )
+
+    def test008_WriteOptionalInfo(self):
+        """
+        Write a file with a comment and no statistics, and fail cleanly
+        without a covariance
+        """
+        filename = os.path.join(testdir, "test008_output.snx")
+        xyz = [-4685480.3689, 531054.5766, -4280819.1695]
+        with Sinex.Writer(filename) as snxf:
+            snxf.addFileInfo(comment="Test comment")
+            snxf.addMark("12CD")
+            snxf.addSolution("12CD", xyz, [0, 1, 2])
+            snxf.setCovariance([[1.0e-6, 0, 0], [0, 1.0e-6, 0], [0, 0, 1.0e-6]])
+        with open(filename) as f:
+            content = f.read()
+        os.remove(filename)
+        self.assertIn(" Test comment\n", content)
+        self.assertNotIn("+SOLUTION/STATISTICS", content)
+
+        snxf = Sinex.Writer(filename)
+        snxf.addMark("12CD")
+        snxf.addSolution("12CD", xyz, [0, 1, 2])
+        with self.assertRaisesRegex(Sinex.SinexFileError, "no covariance"):
+            snxf.write()
+        self.assertFalse(os.path.exists(filename))
+
 
 if __name__ == "__main__":
     fileunittest.main()

@@ -812,7 +812,7 @@ class Writer(object):
            number of observations
            number of unknowns
         """
-        self.stats = [varianceFactor, sumSquaredResiduals, nObs, nUnknowns]
+        self._stats = [varianceFactor, sumSquaredResiduals, nObs, nUnknowns]
 
     def setObsDateRange(self, startdate, enddate):
         """
@@ -910,7 +910,7 @@ class Writer(object):
         """
         if self._written:
             raise SinexFileError("Cannot write already written SINEX file")
-        if len(self._covariance) is None:
+        if self._covariance is None:
             raise SinexFileError("Cannot write SINEX file: no covariance matrix defined")
         # After this point supplied data may be modified!
         self._written = True
@@ -933,10 +933,10 @@ class Writer(object):
                     prmid += 1
                     s.params[i] = prmid
                 if s.vparams is not None:
-                    for i, p in enumerate(s.params):
+                    for i, p in enumerate(s.vparams):
                         covarprms.append(p)
                         prmid += 1
-                        s.params[i] = prmid
+                        s.vparams[i] = prmid
 
         if prmid == 0:
             raise SinexFileError("Cannot write SINEX file: no solution coordinates defined")
@@ -972,7 +972,7 @@ class Writer(object):
 
             if len(self._comments) > 0:
                 sf.write("+FILE/COMMENT\n")
-                for c in self.comments:
+                for c in self._comments:
                     sf.write(" {0:.79s}\n".format(c))
                 sf.write("-FILE/COMMENT\n")
 
@@ -1018,12 +1018,12 @@ class Writer(object):
                     )
             sf.write("-SOLUTION/EPOCHS\n")
 
-            if self.stats is not None:
+            if self._stats is not None:
                 sf.write("+SOLUTION/STATISTICS\n")
-                sf.write(" {0:30.30s} {1:22.15e}\n".format("VARIANCE FACTOR", self.stats[0]))
-                sf.write(" {0:30.30s} {1:22.15e}\n".format("SUM OR SQUARED RESIDUALS", self.stats[1]))
-                sf.write(" {0:30.30s} {1:22d}\n".format("NUMBER OF OBSERVATIONS", self.stats[2]))
-                sf.write(" {0:30.30s} {1:22d}\n".format("NUMBER OF UNKNOWNS", self.stats[3]))
+                sf.write(" {0:30.30s} {1:22.15e}\n".format("VARIANCE FACTOR", self._stats[0]))
+                sf.write(" {0:30.30s} {1:22.15e}\n".format("SUM OR SQUARED RESIDUALS", self._stats[1]))
+                sf.write(" {0:30.30s} {1:22d}\n".format("NUMBER OF OBSERVATIONS", self._stats[2]))
+                sf.write(" {0:30.30s} {1:22d}\n".format("NUMBER OF UNKNOWNS", self._stats[3]))
                 sf.write("-SOLUTION/STATISTICS\n")
 
             sf.write("+SOLUTION/ESTIMATE\n")
@@ -1034,23 +1034,28 @@ class Writer(object):
                     enddate = s.enddate or enddate
                     diff = enddate - startdate
                     crddate = s.crddate or startdate + timedelta(seconds=diff.total_seconds() / 2)
-                    for crd, value, prmno in zip(crds, s.xyz, s.params):
-                        cvrprm = covarprms[prmno]
-                        stderr = math.sqrt(varf * self._covariance[cvrprm, cvrprm])
-                        sf.write(
-                            " {0:5d} STA{1:1.1s}   {2:4.4s} {3:2.2s} {4:4.4s} {5} {6:4.4s} {7:1.1s} {8:21.14e} {9:11.5e}\n".format(
-                                prmno,
-                                crd,
-                                m.id,
-                                m.code,
-                                s.solnid,
-                                self._sinexEpoch(crddate),
-                                "m",
-                                "2",
-                                value,
-                                stderr,
+                    estimates = [("STA", "m", s.xyz, s.params)]
+                    if s.vparams is not None:
+                        estimates.append(("VEL", "m/y", s.vxyz, s.vparams))
+                    for prmtype, units, values, params in estimates:
+                        for crd, value, prmno in zip(crds, values, params):
+                            cvrprm = covarprms[prmno]
+                            stderr = math.sqrt(varf * self._covariance[cvrprm, cvrprm])
+                            sf.write(
+                                " {0:5d} {1:3.3s}{2:1.1s}   {3:4.4s} {4:2.2s} {5:4.4s} {6} {7:4.4s} {8:1.1s} {9:21.14e} {10:11.5e}\n".format(
+                                    prmno,
+                                    prmtype,
+                                    crd,
+                                    m.id,
+                                    m.code,
+                                    s.solnid,
+                                    self._sinexEpoch(crddate),
+                                    units,
+                                    "2",
+                                    value,
+                                    stderr,
+                                )
                             )
-                        )
 
             sf.write("-SOLUTION/ESTIMATE\n")
 
