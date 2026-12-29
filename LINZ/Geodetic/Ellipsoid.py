@@ -241,7 +241,7 @@ def main():
 
     ell = GRS80
     if args.ellipsoid:
-        ell = Ellipsoid(args[0], args[1])
+        ell = Ellipsoid(*args.ellipsoid)
 
     if args.xyz:
         llh = ell.geodetic(args.xyz)
