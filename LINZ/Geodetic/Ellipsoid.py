@@ -300,7 +300,6 @@ def main():
                             sys.exit()
                         nc = header.index(c)
                         cols.append(nc)
-                        cols.append(header.index(c))
                     reqlen = max(cols)
                     row = list(header)
                     for i, c in zip(cols, outcol):
